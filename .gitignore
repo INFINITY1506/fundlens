@@ -1,0 +1,34 @@
+# --- PRIVACY: never commit CAS statements or any PDF in data folders ---
+*.pdf
+*.PDF
+**/data/**/*.pdf
+**/data/**/*.PDF
+data/raw/cas/
+
+# Raw downloads (large / third-party; regenerate via scripts)
+data/raw/**
+!data/raw/**/
+!data/raw/**/.gitkeep
+!data/raw/holdings/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets
+.env
+.streamlit/secrets.toml
+.claude/settings.local.json
