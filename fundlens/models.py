@@ -45,6 +45,24 @@ class SchemeRecord(BaseModel):
     nav_date: date
 
 
+class HoldingRecord(BaseModel):
+    """One row of data/processed/holdings.parquet: one stock in one scheme's month-end portfolio.
+
+    A portfolio is shared by every plan/option of a scheme, so rows are keyed by
+    scheme_name_key; scheme_isin is the canonical (Direct-Growth where available) ISIN for display.
+    """
+
+    scheme_isin: str = Field(pattern=ISIN_PATTERN)
+    scheme_name_key: str
+    scheme_name: str  # AMFI scheme master name
+    amc: str  # AMFI AMC name, e.g. "PPFAS Mutual Fund"
+    stock_isin: str = Field(pattern=r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")  # incl. foreign (US…) ISINs
+    stock_name: str
+    sector: str  # AMC-reported "Industry"; foreign holdings keep the AMC's free text
+    weight_pct: float = Field(gt=-100, le=100)  # % of scheme net assets (0–100 scale)
+    as_of: date  # portfolio date (month end)
+
+
 class TerRecord(BaseModel):
     """One row of data/processed/ter.parquet: latest TER disclosure for one scheme (both plans)."""
 
