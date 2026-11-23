@@ -1,0 +1,23 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+ 
+Open Ended Schemes(Equity Scheme - Large Cap Fund)
+ 
+Alpha Mutual Fund
+ 
+900001;INF000A01AA1;-;Alpha Bluechip Fund;Direct Plan;Growth Option;61.2300;23-Nov-2026
+900002;INF000A01AB9;-;Alpha Bluechip Fund;Regular Plan;Growth Option;55.1000;23-Nov-2026
+900003;INF000A01AC7;INF000A01AD5;Alpha Bluechip Fund;Regular Plan;IDCW;18.4000;23-Nov-2026
+ 
+Open Ended Schemes(Exchange Traded Funds (ETFs) - Equity ETF)
+ 
+Beta & Gamma Mutual Fund (IDF)
+ 
+900010;INF000B01AA0;-;Beta Nifty 50 ETF;;;250.5;23-Nov-2026
+900011;-;-;Beta Ghost Scheme;;;10;23-Nov-2026
+900012;INF000B01AB8;-;Beta Old Fund - Direct Plan - Growth;;;N.A.;02-Jul-2018
+ 
+Close Ended Schemes(Income)
+ 
+Alpha Mutual Fund
+ 
+900020;INF000A01AA1;-;Alpha Bluechip Fund;Direct Plan;Growth Option;60.0000;20-Nov-2026
