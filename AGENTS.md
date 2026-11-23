@@ -28,7 +28,8 @@ Formulas (stocks matched by ISIN, weights in %):
 - **Phase:** Day 2 of 7 complete. Next: Day 3 (CAS parsing, scheme matching, sample portfolio).
 - **Summary:** Reference data (scheme master, TER) and holdings for 123 schemes from PPFAS, Nippon
   India and DSP (as of 2026-10-31) are ingested and tested (74 tests). The other 10 big AMCs block
-  scripts and wait on manual file drops. No GitHub remote yet, so CI has not run on GitHub.
+  scripts and wait on manual file drops. Repo: https://github.com/INFINITY1506/fundlens
+  (private for now); CI is green on GitHub.
 - **Last updated:** 2026-11-23
 
 ## Resume protocol
@@ -159,6 +160,8 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-11-23 | One sector and one name per stock ISIN (most common across AMCs; case-insensitive spelling) | Sector chart must not split "Banks" by AMC spelling; foreign stocks get one taxonomy |
 | 2026-11-23 | Weights stored 0–100; sheet sums ≤ 1.5 treated as fractions; sheets > 105% rejected | Robust scale detection; > 105% means a mis-parse |
 | 2026-11-23 | Do not bypass bot protection (HDFC 403, Kotak Radware, token APIs); use manual drops | Spec allows manual drops; bypassing is fragile and inappropriate |
+| 2026-11-23 | GitHub repo created **private**; user will make it public later | User's instruction |
+| 2026-11-23 | CI pins `actions/checkout@v7`, `astral-sh/setup-uv@v10.3.3` (exact; setup-uv has no moving major tag) | v4/v6 ran on deprecated Node 20; v10.4.0 was only 3 days old |
 | 2026-11-23 | Portfolio month default = previous month end | AMCs publish month-end portfolios ~10 days after month end |
 
 ## Done / In progress / Next up
@@ -170,35 +173,36 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - [x] Day 2: `HoldingRecord`, generic SEBI parser, PPFAS/Nippon/DSP auto adapters, 10 manual-drop
       AMC entries, normalizer with status report, `ingest holdings` CLI, 42 holdings tests
 - [x] Processed data committed: scheme master + TER (2026-11-24), holdings (2026-10-31)
+- [x] GitHub repo `INFINITY1506/fundlens` (private), CI green, CI badge in README
 
 ### In progress
 - (nothing)
 
 ### Next up
-1. [ ] **Push to GitHub and confirm CI is green.** Needs the user's OK to create the repo
-       (asked 2026-11-23, no answer yet; `gh` is logged in). Then add a CI badge to README.
-2. [ ] Day 3: add `casparser` dependency; write `fundlens/cas.py` with
+1. [ ] Day 3: add `casparser` dependency; write `fundlens/cas.py` with
        `parse_cas(pdf_bytes: bytes, password: str) -> Portfolio` (pydantic: list of
        `PortfolioHolding(isin, scheme_name, units, value_inr, plan)`), all in memory. casparser
        may require a file path. If it does, check whether it accepts a file-like `BytesIO`
        before considering any temp file (temp files are forbidden by the privacy rules). Drop
        PAN/email/phone/folio fields right after parsing. Fall back to pdfplumber if casparser
        can't read bytes.
-3. [ ] Day 3: CAS tests: build a synthetic CAS-like structure (casparser's output dict) with fake
+2. [ ] Day 3: CAS tests: build a synthetic CAS-like structure (casparser's output dict) with fake
        data; do not commit any PDF. Test wrong password → clear error type.
-4. [ ] Day 3: `fundlens/matching.py`: map CAS holdings to scheme master by ISIN; fallback fuzzy
+3. [ ] Day 3: `fundlens/matching.py`: map CAS holdings to scheme master by ISIN; fallback fuzzy
        name match (add `rapidfuzz`) restricted to same AMC, with score threshold, flagged
        `matched_by="name"` in the result so the UI can show it.
-5. [ ] Day 3: `fundlens/sample.py`: synthetic sample portfolio of 5 **covered** funds so overlap
+4. [ ] Day 3: `fundlens/sample.py`: synthetic sample portfolio of 5 **covered** funds so overlap
        is visible, e.g. Parag Parikh Flexi Cap (Direct), Nippon India Large Cap (Regular),
        Nippon India Multi Cap (Regular), DSP Flexi Cap (Direct), Nippon India Small Cap
        (Regular), with fake ₹ values. Use ISINs from `scheme_master.parquet`.
-6. [ ] Day 4: analytics core (overlap, look-through, cost, redundancy) + hand-calculated tests.
+5. [ ] Day 4: analytics core (overlap, look-through, cost, redundancy) + hand-calculated tests.
        Funds whose `scheme_name_key` is not in holdings → "not analyzed" (never guess).
-7. [ ] Day 5: Streamlit UI (upload, sample button, heatmap, exposure charts, cost card, as-of dates).
-8. [ ] Day 6: error handling (wrong password, unsupported CAS, unknown funds), deploy, screenshots.
-9. [ ] Day 7: README, polish, 150-word LinkedIn draft.
-10. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
+6. [ ] Day 5: Streamlit UI (upload, sample button, heatmap, exposure charts, cost card, as-of dates).
+7. [ ] Day 6: error handling (wrong password, unsupported CAS, unknown funds), deploy, screenshots.
+       Streamlit Community Cloud needs the repo to be **public** (or a paid plan); ask the user
+       to flip visibility before deploying.
+8. [ ] Day 7: README, polish, 150-word LinkedIn draft.
+9. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
         `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
         `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
 
@@ -225,5 +229,6 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-11-23 | Claude Code | Created private GitHub repo, pushed, CI green; bumped CI actions to Node 24 versions; README CI badge | Day 3 |
 | 2026-11-23 | Claude Code | Day 2: generic SEBI parser, PPFAS/Nippon/DSP adapters, manual-drop registry, normalizer + report, holdings.parquet (123 schemes), 42 tests, coverage doc | GitHub push (awaiting OK); manual AMC files; Day 3 |
 | 2026-11-23 | Claude Code | Day 1: repo, AGENTS.md/CLAUDE.md, .gitignore, uv scaffold, CI workflow, NAVAll + TER ingest with tests, processed parquet | — |
