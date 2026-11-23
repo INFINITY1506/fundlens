@@ -38,4 +38,5 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # allow ₹ and typographic quotes in s
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # don't rely on the editable .pth (macOS may hide it; see AGENTS.md gotchas)
 addopts = "-ra"
