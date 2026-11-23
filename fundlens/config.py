@@ -10,5 +10,7 @@ PROCESSED_DIR: Path = DATA_DIR / "processed"
 
 SCHEME_MASTER_PATH: Path = PROCESSED_DIR / "scheme_master.parquet"
 TER_PATH: Path = PROCESSED_DIR / "ter.parquet"
+HOLDINGS_PATH: Path = PROCESSED_DIR / "holdings.parquet"
+HOLDINGS_REPORT_PATH: Path = PROCESSED_DIR / "holdings_report.csv"
 
 HTTP_USER_AGENT: str = "FundLens/0.1 (open-source mutual fund analyzer; data ingest)"
