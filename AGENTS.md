@@ -25,8 +25,9 @@ Formulas (stocks matched by ISIN, weights in %):
 
 ## Status
 
-- **Phase:** Day 6 mostly complete (errors, Docker done). Blocked on the user for the Streamlit
-  Cloud deploy (needs their Streamlit login). Then Day 7 (README, LinkedIn draft).
+- **Phase:** Day 7 done except the live demo link. Blocked on the user for the Streamlit Cloud
+  deploy (needs their Streamlit login); README and LinkedIn draft have `coming soon` / `<demo link>`
+  placeholders to fill in once deployed.
 - **Summary:** End-to-end app works locally: CAS upload (in memory) or sample → matching → analytics
   → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (146 tests, incl.
   headless AppTest driving the real upload form). Dockerfile builds and runs (CI smoke-tests it). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
@@ -88,7 +89,10 @@ app/                       UI only, no analysis logic
   page.py                  layout, upload form, sample button (+ ?sample=1), session state, sections
   charts.py                Plotly builders: overlap_heatmap, top_stocks_chart, sector_chart (pure)
 .streamlit/config.toml     20 MB upload cap, no telemetry, no browser tracebacks, light/dark accent
-docs/screenshots/          README images of the fictional sample (light mode)
+docs/screenshots/          README images of the fictional sample (light): overview, exposure, cost
+docs/linkedin-post.md      150-word LinkedIn draft (placeholders for demo + repo links)
+README.md                  recruiter-facing overview: problem, screenshots, run, how it works, privacy,
+                           limitations, engineering. Its numbers were checked against code on 2026-12-21
   ingest/
     __main__.py            CLI: python -m fundlens.ingest {nav,ter,holdings,all} [--month MM-YYYY]
                            [--portfolio-month YYYY-MM] [--amc slug,...] [--offline]
@@ -228,6 +232,8 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - [x] Day 4: `analytics.py` + hand-calculated tests; real-data sample check in test_sample.py
 - [x] Day 5: Streamlit UI (`streamlit_app.py`, `app/`), formatting helpers, AppTest + chart tests,
       light/dark visual check, README screenshots
+- [x] Day 7: README (screenshots, mermaid flow verified with mermaid-cli, numbers verified against
+      data), LinkedIn draft (150 words), screenshots re-cropped
 - [x] Day 6: UI error tests through the real form (`tests/test_app_errors.py`: wrong password via a
       real encrypted PDF, non-PDF, non-CAS PDF, missing inputs, nothing analyzable, single fund,
       widget reset after upload); Dockerfile + .dockerignore, built and run locally; CI docker job
@@ -244,9 +250,10 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
        URL in README + Status here, and take a fresh screenshot from the live app.
 2. [ ] Ask the user to try one real CAS locally (`uv run streamlit run streamlit_app.py`): the agent
        has never seen one. If casparser fails, capture only the exception *type* (never content).
-3. [ ] Day 7: README (problem, demo link with ?sample=1, screenshots in docs/screenshots, how it
-       works, data sources, privacy, limitations, run locally / Docker), polish, 150-word LinkedIn
-       draft in docs/linkedin-post.md.
+3. [ ] After deploy: replace "Live demo: _coming soon_" in README.md with `<url>/?sample=1`; fill
+       `<demo link>` / `<repo link>` in docs/linkedin-post.md (repo link only once it is public).
+       If the sample numbers change after a data refresh, update the README + LinkedIn figures
+       (4 pairs 53–62%, HDFC Bank in all 6 analyzed funds, ₹5,280/yr).
 4. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
        `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
        `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
@@ -286,6 +293,8 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - Headless screenshots: Chrome's `--screenshot` only captures Streamlit's loading skeleton; use
   Playwright with `channel="chrome"`, wait for `.js-plotly-plot`, and a tall viewport (Streamlit
   scrolls an inner container, so `full_page` alone stops at the viewport).
+- When gating a commit on checks, chain them with `&&` and never pipe one through `tail`/`head`:
+  the pipe hides the exit code (this let a ruff-format failure reach CI on 2026-12-21).
 - `.gitignore` ignores everything under `data/raw/` except `.gitkeep` and `holdings/README.md`.
 - In pandas, use `df["col"]`, never `df.col`, for columns named `isin`, `eq`, etc. (DataFrame methods).
 
@@ -293,6 +302,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-21 | Claude Code | Day 7: README, LinkedIn draft, screenshots; verified README figures and diagram | Deploy + demo link (user), real-CAS trial (user) |
 | 2026-12-21 | Claude Code | Day 6: UI error tests via real form, Dockerfile (built + run locally, healthy, non-root, no dev deps), CI docker job; checked Streamlit Cloud docs | Deploy (needs user login), real-CAS trial, Day 7 |
 | 2026-12-21 | Claude Code | Day 4 analytics (+hand tests); Day 5 Streamlit UI, charts, formatting, AppTest, light/dark check, screenshots | Day 6: errors, Dockerfile, deploy (needs public repo) |
 | 2026-12-21 | Claude Code | Day 3: cas.py (casparser, in memory), matching.py, sample.py, 30 tests; data refresh (holdings 2026-11-30) | Day 4 analytics |
