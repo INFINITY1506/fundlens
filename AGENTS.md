@@ -25,12 +25,13 @@ Formulas (stocks matched by ISIN, weights in %):
 
 ## Status
 
-- **Phase:** Day 2 of 7 complete. Next: Day 3 (CAS parsing, scheme matching, sample portfolio).
-- **Summary:** Reference data (scheme master, TER) and holdings for 123 schemes from PPFAS, Nippon
-  India and DSP (as of 2026-10-31) are ingested and tested (74 tests). The other 10 big AMCs block
-  scripts and wait on manual file drops. Repo: https://github.com/INFINITY1506/fundlens
-  (private for now); CI is green on GitHub.
-- **Last updated:** 2026-11-23
+- **Phase:** Day 3 of 7 complete. Next: Day 4 (analytics core).
+- **Summary:** Data layer and CAS → matched-holdings pipeline work and are tested (104 tests):
+  in-memory CAS parsing (casparser), ISIN + guarded name matching, sample portfolio. Holdings cover
+  123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30); 10 big AMCs wait on manual file drops.
+  casparser has not yet been run on a real CAS (no real PDF available to the agent).
+  Repo: https://github.com/INFINITY1506/fundlens (private for now); CI green.
+- **Last updated:** 2026-12-21
 
 ## Resume protocol
 
@@ -66,7 +67,13 @@ fundlens/                  pure core package, no UI code
   config.py                data paths (override root with FUNDLENS_DATA_DIR), HTTP user agent
   models.py                pydantic: SchemeRecord, TerRecord, HoldingRecord; enums Plan, OptionKind, IsinKind
   text.py                  name_key(): scheme-name normalization used as the cross-source join key
-  reference.py             load processed parquet; attach_ter() joins TER onto scheme master by plan
+  reference.py             load processed parquet; attach_ter() joins TER onto scheme master by plan;
+                           load_reference() -> ReferenceData (schemes+TER, holdings)
+  cas.py                   parse_cas(pdf_bytes, password) -> Portfolio, in memory; CasError subclasses
+                           WrongPasswordError / UnsupportedCasError / EmptyPortfolioError
+  matching.py              ReferenceData; match_portfolio() -> list[MatchedHolding] (ISIN, then
+                           guarded name fallback); adds plan, TER, has_holdings
+  sample.py                sample_portfolio(): fictional 7-fund Portfolio with real ISINs, fake values
   ingest/
     __main__.py            CLI: python -m fundlens.ingest {nav,ter,holdings,all} [--month MM-YYYY]
                            [--portfolio-month YYYY-MM] [--amc slug,...] [--offline]
@@ -78,7 +85,8 @@ fundlens/                  pure core package, no UI code
     normalize.py           match sheet titles to scheme master, quality gates, harmonize labels
     adapters/              one module per AMC: ppfas.py, nippon.py, dsp.py (auto download),
                            manual.py (10 manual-drop AMCs); __init__.py holds REGISTRY
-tests/                     pytest; synthetic fixtures only (fake ISINs INE000…/INF000…, fake names)
+tests/                     pytest; synthetic fixtures only (fake ISINs INE000…/INF000…, fake names);
+                           test_sample.py is the one test that reads data/processed (public data)
   holdings_fixtures.py     builders for synthetic SEBI-format sheets
 data/
   raw/                     gitignored downloads (amfi/…, holdings/<slug>/<YYYY-MM>/…)
@@ -98,21 +106,25 @@ data/
 TER row. All plans/options of one scheme share one portfolio, so holdings are keyed by
 `scheme_name_key`; `holdings.scheme_isin` is just the canonical Direct-Growth ISIN for display.
 
-**Planned flow:** CAS PDF (bytes, in memory) → casparser → holdings by ISIN → join the above →
-analytics (overlap, look-through, cost, redundancy) → Streamlit.
+- CAS PDF bytes + password → `cas.parse_cas` (casparser on a BytesIO) → `Portfolio` (anonymous,
+  summed per ISIN) — or `sample.sample_portfolio()` → `matching.match_portfolio(portfolio,
+  load_reference())` → `list[MatchedHolding]` (plan, TER, `has_holdings`)
+
+**Planned flow:** matched holdings → analytics (overlap, look-through, cost, redundancy) → Streamlit.
 
 ## Data sources
 
 | Source | Location | Refresh | As-of | Output |
 |---|---|---|---|---|
-| AMFI scheme master + NAV | https://portal.amfiindia.com/spages/NAVAll.txt | `python -m fundlens.ingest nav` | NAV date 2026-11-24 | `scheme_master.parquet` |
-| AMFI TER | https://www.amfiindia.com/api/populate-te-rdata-revised?MF_ID=All&Month=MM-YYYY&strCat=-1&strType=-1&excel=true | `python -m fundlens.ingest ter` | TER date 2026-11-24 | `ter.parquet` |
-| PPFAS portfolios | https://amc.ppfas.com/downloads/portfolio-disclosure/ (one xlsx per scheme) | `ingest holdings` (auto) | 2026-10-31 | `holdings.parquet` |
-| Nippon India portfolios | https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures | auto | 2026-10-31 | `holdings.parquet` |
-| DSP portfolios | https://www.dspim.com/mandatory-disclosures/portfolio-disclosures (month-end zip) | auto | 2026-10-31 | `holdings.parquet` |
+| AMFI scheme master + NAV | https://portal.amfiindia.com/spages/NAVAll.txt | `python -m fundlens.ingest nav` | NAV date 2026-12-21 | `scheme_master.parquet` |
+| AMFI TER | https://www.amfiindia.com/api/populate-te-rdata-revised?MF_ID=All&Month=MM-YYYY&strCat=-1&strType=-1&excel=true | `python -m fundlens.ingest ter` | TER date 2026-12-21 (Dec-2026 file) | `ter.parquet` |
+| PPFAS portfolios | https://amc.ppfas.com/downloads/portfolio-disclosure/ (one xlsx per scheme) | `ingest holdings` (auto) | 2026-11-30 | `holdings.parquet` |
+| Nippon India portfolios | https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures | auto | 2026-11-30 | `holdings.parquet` |
+| DSP portfolios | https://www.dspim.com/mandatory-disclosures/portfolio-disclosures (month-end zip) | auto | 2026-11-30 | `holdings.parquet` |
 | HDFC, SBI, ICICI, Kotak, Axis, Mirae, UTI, ABSL, quant, Motilal | manual drop, see `data/raw/holdings/README.md` | drop files, run `--offline` | — | — |
 
-Holdings cover 123 schemes / 941 stocks; 9 of the 31 target popular schemes. Details and the
+Holdings cover 123 schemes / 931 stocks; 9 of the 31 target popular schemes. The Oct→Nov refresh
+ran with no code changes. Details and the
 per-AMC probe results: [docs/holdings-coverage.md](docs/holdings-coverage.md).
 
 **NAVAll.txt quirks:** 8 semicolon fields
@@ -162,6 +174,14 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-11-23 | Do not bypass bot protection (HDFC 403, Kotak Radware, token APIs); use manual drops | Spec allows manual drops; bypassing is fragile and inappropriate |
 | 2026-11-23 | GitHub repo created **private**; user will make it public later | User's instruction |
 | 2026-11-23 | CI pins `actions/checkout@v7`, `astral-sh/setup-uv@v10.3.3` (exact; setup-uv has no moving major tag) | v4/v6 ran on deprecated Node 20; v10.4.0 was only 3 days old |
+| 2026-12-21 | casparser 1.5 for CAS parsing (no pdfplumber fallback needed) | Accepts a file-like object; every parser reuses one pypdfium2 document opened from it, so `BytesIO` keeps parsing in memory. Backend is pypdfium2 (Apache/BSD), not AGPL PyMuPDF. Parsing code writes no files, does no logging and no network I/O (only its CLIs do) |
+| 2026-12-21 | `cas.py` raises our own CasError subclasses with fixed messages, `from None` | casparser/pdfium messages could quote statement text; tracebacks must not leak it |
+| 2026-12-21 | Keep only the *count* of casparser `parse_warnings` | Warning text can include raw statement lines |
+| 2026-12-21 | Portfolio holdings summed per ISIN; zero-unit/zero-value rows dropped | Removes folio numbers entirely; detailed CAS lists fully redeemed schemes |
+| 2026-12-21 | Name fallback: AMC-restricted; exact → compact → rapidfuzz ≥ 90 only if differing tokens are near-spellings and best beats runner-up by ≥ 2; ambiguous plan-word collisions → unmatched | "Nifty 50" scores 90.9 vs "Nifty Next 50"; a wrong match silently attaches the wrong portfolio |
+| 2026-12-21 | In the name fallback, a CAS name without "Direct" is a Regular plan | Since 2013 schemes have only Direct and Regular plans and statements always label Direct |
+| 2026-12-21 | Sample = 7 funds, ₹11 lakh, mostly Regular, 3 heavily overlapping large-cap-ish funds + 1 HDFC fund without holdings | Shows every feature: overlap flags, regular-plan cost, "not analyzed" state |
+| 2026-12-21 | `pypdf` as a dev-only dependency | Tests build encrypted PDFs in memory; no PDF fixtures are committed |
 | 2026-11-23 | Portfolio month default = previous month end | AMCs publish month-end portfolios ~10 days after month end |
 
 ## Done / In progress / Next up
@@ -174,37 +194,38 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
       AMC entries, normalizer with status report, `ingest holdings` CLI, 42 holdings tests
 - [x] Processed data committed: scheme master + TER (2026-11-24), holdings (2026-10-31)
 - [x] GitHub repo `INFINITY1506/fundlens` (private), CI green, CI badge in README
+- [x] Day 3: `cas.py` (in-memory casparser wrapper, anonymous Portfolio, safe errors), `matching.py`
+      (ISIN + guarded name fallback, ReferenceData), `sample.py`, 30 new tests
+- [x] Data refresh 2026-12-21: NAV/TER Dec-2026, holdings 2026-11-30
 
 ### In progress
 - (nothing)
 
 ### Next up
-1. [ ] Day 3: add `casparser` dependency; write `fundlens/cas.py` with
-       `parse_cas(pdf_bytes: bytes, password: str) -> Portfolio` (pydantic: list of
-       `PortfolioHolding(isin, scheme_name, units, value_inr, plan)`), all in memory. casparser
-       may require a file path. If it does, check whether it accepts a file-like `BytesIO`
-       before considering any temp file (temp files are forbidden by the privacy rules). Drop
-       PAN/email/phone/folio fields right after parsing. Fall back to pdfplumber if casparser
-       can't read bytes.
-2. [ ] Day 3: CAS tests: build a synthetic CAS-like structure (casparser's output dict) with fake
-       data; do not commit any PDF. Test wrong password → clear error type.
-3. [ ] Day 3: `fundlens/matching.py`: map CAS holdings to scheme master by ISIN; fallback fuzzy
-       name match (add `rapidfuzz`) restricted to same AMC, with score threshold, flagged
-       `matched_by="name"` in the result so the UI can show it.
-4. [ ] Day 3: `fundlens/sample.py`: synthetic sample portfolio of 5 **covered** funds so overlap
-       is visible, e.g. Parag Parikh Flexi Cap (Direct), Nippon India Large Cap (Regular),
-       Nippon India Multi Cap (Regular), DSP Flexi Cap (Direct), Nippon India Small Cap
-       (Regular), with fake ₹ values. Use ISINs from `scheme_master.parquet`.
-5. [ ] Day 4: analytics core (overlap, look-through, cost, redundancy) + hand-calculated tests.
-       Funds whose `scheme_name_key` is not in holdings → "not analyzed" (never guess).
-6. [ ] Day 5: Streamlit UI (upload, sample button, heatmap, exposure charts, cost card, as-of dates).
-7. [ ] Day 6: error handling (wrong password, unsupported CAS, unknown funds), deploy, screenshots.
+1. [ ] Day 4: `fundlens/analytics.py` (pure functions over `list[MatchedHolding]` + holdings frame):
+       - `overlap_matrix(keys, holdings) -> DataFrame` (% , symmetric, diagonal = fund's equity %)
+       - `look_through(matched, holdings) -> DataFrame` per stock (weight % of *analyzed* value and
+         of total value), plus `sector_exposure(...)`; do not rescale fund weights to 100
+       - `annual_cost(matched) -> CostSummary` (Σ value×TER/100; regular extra = Σ value×(TER_reg −
+         TER_dir)/100 for Regular plans; list funds with unknown TER separately, never as 0)
+       - `redundancy_flags(matrix, threshold=50.0) -> list[(fund_a, fund_b, overlap)]`
+       - funds with `has_holdings=False` or `matched_by="none"` are reported as "not analyzed"
+       Tests: hand-calculated 2–3 fund cases (write the arithmetic in comments), identical funds →
+       100% minus nothing, disjoint → 0, symmetry, and a check that the two sample Nifty-50-like
+       funds produce ≥ 50% overlap flags on real data (test_sample.py).
+2. [ ] Day 5: Streamlit UI (`app/streamlit_app.py`): upload + password (never stored, never
+       cached: no `st.cache_*` on anything touching the PDF), sample button, heatmap, top-20 stocks,
+       sector chart, cost card, not-analyzed list, as-of dates, "Informational only, not investment
+       advice." Cache only `load_reference()` with `st.cache_resource`.
+3. [ ] Day 6: error handling (wrong password, unsupported CAS, unknown funds), deploy, screenshots.
        Streamlit Community Cloud needs the repo to be **public** (or a paid plan); ask the user
-       to flip visibility before deploying.
-8. [ ] Day 7: README, polish, 150-word LinkedIn draft.
-9. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
-        `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
-        `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
+       to flip visibility before deploying. Ask the user to try their own CAS locally once
+       (the agent has never seen a real CAS; never commit it).
+4. [ ] Day 7: README, polish, 150-word LinkedIn draft.
+5. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
+       `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
+       `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
+6. [ ] Monthly: `uv run python -m fundlens.ingest all`, check status counts, commit data/processed.
 
 ## Known issues & gotchas
 
@@ -222,6 +243,15 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - TER unmatched open-ended equity schemes (2026-11): `Tata Quant Fund` (absent from TER file) and
   `NAVI ELSS TAX SAVER NIFTY50 INDEX FUND` (TER spells it `Nifty 50`). They get `ter_pct = NaN`.
 - `latest NAV date` can be **tomorrow** (overnight funds publish ahead); this is real, not a bug.
+- **casparser is untested on a real CAS** here: unit tests cover the wrapper (synthetic CASData,
+  in-memory encrypted PDFs), not casparser's layout parsing. First real run happens with the user.
+- **Renamed schemes can't be matched by name** (e.g. "PPFAS Long Term Equity Fund" → "Parag Parikh
+  Flexi Cap"; "ICICI Prudential Bluechip" → "Large Cap (erstwhile Bluechip)"); they show as
+  unmatched. Real CAS rows carry ISINs, so the ISIN path normally covers them.
+- `strip_plan_words` also removes "growth" inside names ("Nippon India Growth Mid Cap" → "nippon
+  india mid cap"); applied to both sides, and collisions are treated as ambiguous (none among equity
+  schemes as of 2026-12).
+- `test_sample.py` depends on committed data: if a refresh breaks it, update `SAMPLE_HOLDINGS`.
 - `.gitignore` ignores everything under `data/raw/` except `.gitkeep` and `holdings/README.md`.
 - In pandas, use `df["col"]`, never `df.col`, for columns named `isin`, `eq`, etc. (DataFrame methods).
 
@@ -229,6 +259,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-21 | Claude Code | Day 3: cas.py (casparser, in memory), matching.py, sample.py, 30 tests; data refresh (holdings 2026-11-30) | Day 4 analytics |
 | 2026-11-23 | Claude Code | Created private GitHub repo, pushed, CI green; bumped CI actions to Node 24 versions; README CI badge | Day 3 |
 | 2026-11-23 | Claude Code | Day 2: generic SEBI parser, PPFAS/Nippon/DSP adapters, manual-drop registry, normalizer + report, holdings.parquet (123 schemes), 42 tests, coverage doc | GitHub push (awaiting OK); manual AMC files; Day 3 |
 | 2026-11-23 | Claude Code | Day 1: repo, AGENTS.md/CLAUDE.md, .gitignore, uv scaffold, CI workflow, NAVAll + TER ingest with tests, processed parquet | — |

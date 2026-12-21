@@ -3,15 +3,15 @@
 Source of truth: `data/processed/holdings_report.csv` (one row per parsed sheet, with status) and
 `data/processed/holdings.parquet`. This page is a snapshot for humans.
 
-## Snapshot: portfolios as of 2026-10-31 (ingested 2026-11-23)
+## Snapshot: portfolios as of 2026-11-30 (ingested 2026-12-21)
 
-- **123 schemes, 7,442 holdings, 941 distinct stocks** from 3 AMCs (PPFAS 5, Nippon India 63, DSP 55).
-- Sheet statuses: 123 `ok`, 82 `no_equity` (debt / liquid / FoF / index sheets), 2 `excluded_category`
+- **123 schemes, 7,431 holdings, 931 distinct stocks** from 3 AMCs (PPFAS 5, Nippon India 63, DSP 55).
+- Sheet statuses: 123 `ok`, 83 `no_equity` (debt / liquid / FoF / index sheets), 2 `excluded_category`
   (arbitrage funds).
 
 ### Popular-scheme target list (31 schemes)
 
-Covered (9): Parag Parikh Flexi Cap (37 stocks, 85.3% equity, rest is debt/cash/arbitrage),
+Covered (9): Parag Parikh Flexi Cap (Oct: 37 stocks, 85.3% equity, rest is debt/cash/arbitrage),
 Parag Parikh ELSS Tax Saver, Nippon India Small Cap (259), Large Cap, Growth Mid Cap, Multi Cap,
 DSP Midcap, DSP ELSS Tax Saver, DSP Flexi Cap.
 
