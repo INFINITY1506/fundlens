@@ -35,8 +35,12 @@ def _submit(content: bytes | None, password: str) -> AppTest:
 
 
 def _rendered_text(at: AppTest) -> str:
-    parts = [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.error]
-    parts += [e.value for e in at.info] + [e.value for e in at.warning] + [e.value for e in at.success]
+    parts = (
+        [e.value for e in at.markdown] + [e.value for e in at.caption] + [e.value for e in at.error]
+    )
+    parts += (
+        [e.value for e in at.info] + [e.value for e in at.warning] + [e.value for e in at.success]
+    )
     parts += [df.value.to_string() for df in at.dataframe]
     return "\n".join(str(p) for p in parts)
 
@@ -64,8 +68,12 @@ def test_missing_file_or_password_asks_for_it():
     assert any("Enter the PDF password" in e.value for e in _submit(b"%PDF-1.7", "").error)
 
 
-def _holding(name: str, isin: str | None, value: float, plan: Plan = Plan.REGULAR) -> PortfolioHolding:
-    return PortfolioHolding(isin=isin, scheme_name=name, amc="", units=value / 10, value_inr=value, plan=plan)
+def _holding(
+    name: str, isin: str | None, value: float, plan: Plan = Plan.REGULAR
+) -> PortfolioHolding:
+    return PortfolioHolding(
+        isin=isin, scheme_name=name, amc="", units=value / 10, value_inr=value, plan=plan
+    )
 
 
 @pytest.fixture
@@ -82,7 +90,12 @@ def test_successful_upload_shows_results_and_releases_file_and_password(fake_par
     fake_parse(
         Portfolio(
             holdings=[
-                _holding("Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "INF879O01027", 200_000, Plan.DIRECT),
+                _holding(
+                    "Parag Parikh Flexi Cap Fund - Direct Plan - Growth",
+                    "INF879O01027",
+                    200_000,
+                    Plan.DIRECT,
+                ),
                 _holding("Nippon India Large Cap Fund - Growth Plan", "INF204K01562", 100_000),
             ],
             source="CAMS",
@@ -120,7 +133,12 @@ def test_portfolio_where_nothing_can_be_analyzed_still_renders(fake_parse):
 
 
 def test_single_fund_portfolio_has_no_heatmap_but_shows_exposure(fake_parse):
-    fake_parse(Portfolio(holdings=[_holding("Nippon India Small Cap Fund", "INF204K01HY3", 75_000)], source="CAMS"))
+    fake_parse(
+        Portfolio(
+            holdings=[_holding("Nippon India Small Cap Fund", "INF204K01HY3", 75_000)],
+            source="CAMS",
+        )
+    )
     at = _submit(b"%PDF-1.7 pretend statement", FAKE_PASSWORD)
     text = _rendered_text(at)
     assert "At least two analyzed funds are needed" in text
