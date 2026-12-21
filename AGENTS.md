@@ -32,7 +32,7 @@ Formulas (stocks matched by ISIN, weights in %):
   → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (146 tests, incl.
   headless AppTest driving the real upload form). Dockerfile builds and runs (CI smoke-tests it). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
   10 big AMCs wait on manual file drops. casparser not yet run on a real CAS (agent has none).
-  Repo: https://github.com/INFINITY1506/fundlens (private for now); CI green.
+  Repo: https://github.com/INFINITY1506/fundlens (**public** since 2026-12-21); CI green.
 - **Last updated:** 2026-12-21
 
 ## Resume protocol
@@ -193,6 +193,8 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-11-23 | Weights stored 0–100; sheet sums ≤ 1.5 treated as fractions; sheets > 105% rejected | Robust scale detection; > 105% means a mis-parse |
 | 2026-11-23 | Do not bypass bot protection (HDFC 403, Kotak Radware, token APIs); use manual drops | Spec allows manual drops; bypassing is fragile and inappropriate |
 | 2026-11-23 | GitHub repo created **private**; user will make it public later | User's instruction |
+| 2026-12-21 | Repo made **public** (user approved) after an audit: no PDFs/secrets; only fake PII in tests | Portfolio project; needed for the LinkedIn repo link |
+| 2026-12-21 | Rewrote all commit emails `pradyumansingh@pradyuman.local` → `172903966+INFINITY1506@users.noreply.github.com` and force-pushed (user approved); repo-local `git config user.email` set to it | Machine-local email meant GitHub didn't attribute commits to the user's profile; noreply keeps real email private |
 | 2026-11-23 | CI pins `actions/checkout@v7`, `astral-sh/setup-uv@v10.3.3` (exact; setup-uv has no moving major tag) | v4/v6 ran on deprecated Node 20; v10.4.0 was only 3 days old |
 | 2026-12-21 | casparser 1.5 for CAS parsing (no pdfplumber fallback needed) | Accepts a file-like object; every parser reuses one pypdfium2 document opened from it, so `BytesIO` keeps parsing in memory. Backend is pypdfium2 (Apache/BSD), not AGPL PyMuPDF. Parsing code writes no files, does no logging and no network I/O (only its CLIs do) |
 | 2026-12-21 | `cas.py` raises our own CasError subclasses with fixed messages, `from None` | casparser/pdfium messages could quote statement text; tracebacks must not leak it |
@@ -243,15 +245,14 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 ### Next up
 1. [ ] **Deploy to Streamlit Community Cloud (needs the user).** The user signs in at
-       share.streamlit.io with GitHub, clicks "Create app" → repo `INFINITY1506/fundlens`, branch
-       `main`, main file `streamlit_app.py`, Python 3.12 (default). Private repos work via a
-       read-only deploy key per the docs; if their plan refuses a private app, make the repo public
-       first (user's decision). Cloud installs from `uv.lock`. Then open `<url>/?sample=1`, record the
+       share.streamlit.io with GitHub, clicks "Create app" → repo `INFINITY1506/fundlens` (public),
+       branch `main`, main file `streamlit_app.py`, Python 3.12 (default). Cloud installs from
+       `uv.lock`. Then open `<url>/?sample=1`, record the
        URL in README + Status here, and take a fresh screenshot from the live app.
 2. [ ] Ask the user to try one real CAS locally (`uv run streamlit run streamlit_app.py`): the agent
        has never seen one. If casparser fails, capture only the exception *type* (never content).
 3. [ ] After deploy: replace "Live demo: _coming soon_" in README.md with `<url>/?sample=1`; fill
-       `<demo link>` / `<repo link>` in docs/linkedin-post.md (repo link only once it is public).
+       `<demo link>` in docs/linkedin-post.md (repo link already filled in).
        If the sample numbers change after a data refresh, update the README + LinkedIn figures
        (4 pairs 53–62%, HDFC Bank in all 6 analyzed funds, ₹5,280/yr).
 4. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
@@ -293,6 +294,8 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - Headless screenshots: Chrome's `--screenshot` only captures Streamlit's loading skeleton; use
   Playwright with `channel="chrome"`, wait for `.js-plotly-plot`, and a tall viewport (Streamlit
   scrolls an inner container, so `full_page` alone stops at the viewport).
+- History was rewritten on 2026-12-21 (author emails only; trees identical). A local branch
+  `backup/pre-email-rewrite` holds the old history; old SHAs in any notes no longer exist on GitHub.
 - When gating a commit on checks, chain them with `&&` and never pipe one through `tail`/`head`:
   the pipe hides the exit code (this let a ruff-format failure reach CI on 2026-12-21).
 - `.gitignore` ignores everything under `data/raw/` except `.gitkeep` and `holdings/README.md`.
@@ -302,6 +305,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-21 | Claude Code | Audited repo, rewrote commit emails to GitHub noreply (force-push), made repo public, filled LinkedIn repo link | Deploy + demo link (user), real-CAS trial (user) |
 | 2026-12-21 | Claude Code | Day 7: README, LinkedIn draft, screenshots; verified README figures and diagram | Deploy + demo link (user), real-CAS trial (user) |
 | 2026-12-21 | Claude Code | Day 6: UI error tests via real form, Dockerfile (built + run locally, healthy, non-root, no dev deps), CI docker job; checked Streamlit Cloud docs | Deploy (needs user login), real-CAS trial, Day 7 |
 | 2026-12-21 | Claude Code | Day 4 analytics (+hand tests); Day 5 Streamlit UI, charts, formatting, AppTest, light/dark check, screenshots | Day 6: errors, Dockerfile, deploy (needs public repo) |
