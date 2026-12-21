@@ -11,6 +11,7 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=17.0",
     "pydantic>=2.8",
+    "rapidfuzz>=3.14.7",
     "xlrd>=2.0.2",
 ]
 

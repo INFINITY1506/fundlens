@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from fundlens.config import SCHEME_MASTER_PATH, TER_PATH
+from fundlens.config import HOLDINGS_PATH, SCHEME_MASTER_PATH, TER_PATH
+from fundlens.matching import ReferenceData
 from fundlens.models import Plan
 
 
@@ -40,3 +41,15 @@ def attach_ter(master: pd.DataFrame, ter: pd.DataFrame) -> pd.DataFrame:
     merged = master.merge(ter[ter_cols], on="scheme_name_key", how="left", validate="many_to_one")
     merged["ter_pct"] = merged.apply(_plan_ter, axis=1).astype("float64")
     return merged
+
+
+def load_holdings(path: Path = HOLDINGS_PATH) -> pd.DataFrame:
+    return pd.read_parquet(path)
+
+
+def load_reference() -> ReferenceData:
+    """Scheme master with TER attached + holdings, from data/processed/. Cache this in the UI."""
+    return ReferenceData(
+        schemes=attach_ter(load_scheme_master(), load_ter()),
+        holdings=load_holdings(),
+    )
