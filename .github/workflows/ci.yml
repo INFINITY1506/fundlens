@@ -21,3 +21,20 @@ jobs:
           uv run ruff format --check .
       - name: Test
         run: uv run pytest -q
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t fundlens:ci .
+      - name: Smoke test (container reports healthy)
+        run: |
+          docker run -d --name fundlens-ci -p 8501:8501 fundlens:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' fundlens-ci)
+            [ "$status" = healthy ] && break
+            sleep 3
+          done
+          docker inspect -f '{{.State.Health.Status}}' fundlens-ci | grep -q healthy
+          curl -fsS http://localhost:8501/_stcore/health

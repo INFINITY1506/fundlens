@@ -1,0 +1,17 @@
+# Never ship statements or raw third-party downloads
+**/*.pdf
+**/*.PDF
+data/raw/
+# Local environments and caches
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.git/
+.github/
+.claude/
+.env
+.streamlit/secrets.toml
+# Not needed at runtime
+tests/
+docs/

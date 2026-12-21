@@ -25,10 +25,11 @@ Formulas (stocks matched by ISIN, weights in %):
 
 ## Status
 
-- **Phase:** Day 5 of 7 complete. Next: Day 6 (error-handling review, Dockerfile, deploy).
+- **Phase:** Day 6 mostly complete (errors, Docker done). Blocked on the user for the Streamlit
+  Cloud deploy (needs their Streamlit login). Then Day 7 (README, LinkedIn draft).
 - **Summary:** End-to-end app works locally: CAS upload (in memory) or sample → matching → analytics
-  → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (139 tests, incl.
-  headless AppTest). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
+  → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (146 tests, incl.
+  headless AppTest driving the real upload form). Dockerfile builds and runs (CI smoke-tests it). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
   10 big AMCs wait on manual file drops. casparser not yet run on a real CAS (agent has none).
   Repo: https://github.com/INFINITY1506/fundlens (private for now); CI green.
 - **Last updated:** 2026-12-21
@@ -53,6 +54,7 @@ uv run ruff check . && uv run ruff format --check .   # lint
 uv run python -m fundlens.ingest all     # refresh scheme master + TER + holdings (network)
 uv run python -m fundlens.ingest holdings --portfolio-month 2026-10 --offline  # re-parse raw files
 uv run streamlit run streamlit_app.py    # app at http://localhost:8501 ; add ?sample=1 to auto-load sample
+docker build -t fundlens . && docker run --rm -p 8501:8501 fundlens   # same app in a container
 ```
 
 Always run commands from the repo root.
@@ -62,7 +64,10 @@ Always run commands from the repo root.
 ```
 AGENTS.md / CLAUDE.md      handoff docs (CLAUDE.md just imports this file)
 pyproject.toml, uv.lock    deps (py3.12 pinned via .python-version), ruff + pytest config
-.github/workflows/ci.yml   GitHub Actions: uv sync --locked, ruff check, ruff format --check, pytest
+.github/workflows/ci.yml   GitHub Actions: job lint-and-test (uv sync --locked, ruff, pytest) and job
+                           docker-build (build image, wait for HEALTHCHECK, curl /_stcore/health)
+Dockerfile, .dockerignore  2-stage uv build (deps only), non-root user, data/processed baked in,
+                           no tests/docs/raw data/PDFs in the image (~1 GB, mostly pandas/pyarrow)
 docs/holdings-coverage.md  which schemes/AMCs are covered and why others are manual
 fundlens/                  pure core package, no UI code
   config.py                data paths (override root with FUNDLENS_DATA_DIR), HTTP user agent
@@ -202,6 +207,9 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-12-21 | Theme via `[theme.light]` / `[theme.dark]` accents only | A plain `[theme]` section pins Streamlit to light and ignores the viewer's dark setting |
 | 2026-12-21 | After a successful upload, form/uploader/password keys are rotated (`upload_nonce`) | Makes Streamlit drop the uploaded file and password from widget state |
 | 2026-12-21 | `?sample=1` query param auto-loads the sample | Shareable demo link for README/LinkedIn; also lets headless screenshots work |
+| 2026-12-21 | Docker image installs only third-party deps (`--no-install-project`) and copies `fundlens/` as files next to `streamlit_app.py` | `config.REPO_ROOT` is derived from the package path; a site-packages install would look for data/ in the wrong place |
+| 2026-12-21 | Docker uses uv 0.13.9 (dev machine's version), not 0.14.0 | 0.14.0 was 4 days old |
+| 2026-12-21 | Streamlit Cloud: rely on `uv.lock` (no requirements.txt) | Cloud picks uv.lock first among dependency files; Python defaults to 3.12 (docs checked 2026-12-21) |
 | 2026-11-23 | Portfolio month default = previous month end | AMCs publish month-end portfolios ~10 days after month end |
 
 ## Done / In progress / Next up
@@ -220,28 +228,29 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - [x] Day 4: `analytics.py` + hand-calculated tests; real-data sample check in test_sample.py
 - [x] Day 5: Streamlit UI (`streamlit_app.py`, `app/`), formatting helpers, AppTest + chart tests,
       light/dark visual check, README screenshots
+- [x] Day 6: UI error tests through the real form (`tests/test_app_errors.py`: wrong password via a
+      real encrypted PDF, non-PDF, non-CAS PDF, missing inputs, nothing analyzable, single fund,
+      widget reset after upload); Dockerfile + .dockerignore, built and run locally; CI docker job
 
 ### In progress
 - (nothing)
 
 ### Next up
-1. [ ] Day 6: error-handling review in the UI: wrong password, non-PDF, NSDL/CDSL CAS with no MFs,
-       CAS where *every* fund is unmatched / not analyzed (should still show cost + not-analyzed
-       list, no crash), single-fund portfolio (no heatmap). Add AppTest cases with monkeypatched
-       `parse_cas` (AppTest cannot drive `st.file_uploader` reliably in 1.68).
-2. [ ] Day 6: `Dockerfile` (python:3.12-slim + uv, `uv sync --frozen --no-dev`, non-root user,
-       `streamlit run streamlit_app.py --server.port=8501 --server.address=0.0.0.0`) and
-       `.dockerignore` (data/raw, .venv, tests caches, any *.pdf). Build and run it locally.
-3. [ ] Day 6: deploy to Streamlit Community Cloud. Needs the repo **public** (ask the user to flip
-       visibility) and the user's Streamlit login (agent can't do it). Check Cloud installs from
-       `uv.lock`/pyproject; if not, export `requirements.txt` via `uv export --no-dev --no-hashes`.
-       Record the live URL in README + here. Ask the user to try their own CAS locally once.
-4. [ ] Day 7: README (problem, demo link with ?sample=1, screenshots in docs/screenshots, how it
-       works, data sources, privacy, limitations), polish, 150-word LinkedIn draft in docs/.
-5. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
+1. [ ] **Deploy to Streamlit Community Cloud (needs the user).** The user signs in at
+       share.streamlit.io with GitHub, clicks "Create app" → repo `INFINITY1506/fundlens`, branch
+       `main`, main file `streamlit_app.py`, Python 3.12 (default). Private repos work via a
+       read-only deploy key per the docs; if their plan refuses a private app, make the repo public
+       first (user's decision). Cloud installs from `uv.lock`. Then open `<url>/?sample=1`, record the
+       URL in README + Status here, and take a fresh screenshot from the live app.
+2. [ ] Ask the user to try one real CAS locally (`uv run streamlit run streamlit_app.py`): the agent
+       has never seen one. If casparser fails, capture only the exception *type* (never content).
+3. [ ] Day 7: README (problem, demo link with ?sample=1, screenshots in docs/screenshots, how it
+       works, data sources, privacy, limitations, run locally / Docker), polish, 150-word LinkedIn
+       draft in docs/linkedin-post.md.
+4. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
        `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
        `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
-6. [ ] Monthly: `uv run python -m fundlens.ingest all`, check status counts, commit data/processed.
+5. [ ] Monthly: `uv run python -m fundlens.ingest all`, check status counts, commit data/processed.
 
 ## Known issues & gotchas
 
@@ -268,8 +277,9 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
   india mid cap"); applied to both sides, and collisions are treated as ambiguous (none among equity
   schemes as of 2026-12).
 - `test_sample.py` depends on committed data: if a refresh breaks it, update `SAMPLE_HOLDINGS`.
-- **The upload path is not covered by AppTest** (file_uploader can't be driven headlessly here);
-  `parse_cas` itself is unit-tested. Exercise the real upload by hand before deploying.
+- AppTest *can* drive `st.file_uploader` in Streamlit 1.68 (`at.file_uploader[0].set_value((name,
+  bytes, mime))`); successful parses are simulated by monkeypatching `app.page.parse_cas` because no
+  real CAS exists in this repo (and none may be committed).
 - Chart bar color is the light-mode blue `#2a78d6` in both themes (Plotly can't read the Streamlit
   theme); it still clears contrast on the dark surface. Heatmap cell text switches dark/white by
   cell value, not by theme.
@@ -283,6 +293,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-21 | Claude Code | Day 6: UI error tests via real form, Dockerfile (built + run locally, healthy, non-root, no dev deps), CI docker job; checked Streamlit Cloud docs | Deploy (needs user login), real-CAS trial, Day 7 |
 | 2026-12-21 | Claude Code | Day 4 analytics (+hand tests); Day 5 Streamlit UI, charts, formatting, AppTest, light/dark check, screenshots | Day 6: errors, Dockerfile, deploy (needs public repo) |
 | 2026-12-21 | Claude Code | Day 3: cas.py (casparser, in memory), matching.py, sample.py, 30 tests; data refresh (holdings 2026-11-30) | Day 4 analytics |
 | 2026-11-23 | Claude Code | Created private GitHub repo, pushed, CI green; bumped CI actions to Node 24 versions; README CI badge | Day 3 |
