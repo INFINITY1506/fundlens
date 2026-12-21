@@ -6,6 +6,7 @@ refresh breaks them, update SAMPLE_HOLDINGS in fundlens/sample.py.
 
 import pytest
 
+from fundlens.analytics import analyze
 from fundlens.matching import MatchedBy, match_portfolio
 from fundlens.models import Plan
 from fundlens.reference import load_reference
@@ -40,3 +41,16 @@ def test_sample_portfolio_shape():
     portfolio = sample_portfolio()
     assert portfolio.source == "SAMPLE"
     assert portfolio.total_value_inr == 1_100_000
+
+
+def test_sample_analysis_demonstrates_every_feature(matched):
+    result = analyze(matched, load_reference().holdings)
+    assert len(result.redundancy) >= 2  # several fund pairs above 50% overlap
+    assert all(f.overlap_pct > 50 for f in result.redundancy)
+    assert [h.scheme_name for h in result.not_analyzed] == ["HDFC Flexi Cap Fund"]
+    assert 80 < result.coverage_pct < 100
+    assert result.cost.regular_extra_inr > 0
+    assert result.cost.unknown_ter_funds == []
+    assert result.sectors["weight_pct"].sum() == pytest.approx(100.0)
+    top = result.look_through.iloc[0]
+    assert top["n_funds"] >= 4  # the top stock really is spread across many funds
