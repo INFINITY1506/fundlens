@@ -1,0 +1,17 @@
+[server]
+maxUploadSize = 20          # MB; CAS PDFs are typically < 2 MB
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false    # no telemetry about users' sessions
+
+[client]
+showErrorDetails = "none"   # never show tracebacks in the browser
+toolbarMode = "viewer"
+
+# Light/dark follow the viewer's system setting; only the accent differs per mode.
+[theme.light]
+primaryColor = "#2a78d6"
+
+[theme.dark]
+primaryColor = "#3987e5"

@@ -237,3 +237,26 @@ def analyze(
         redundancy=redundancy_flags(matrix, threshold_pct),
         threshold_pct=threshold_pct,
     )
+
+
+_OUT_OF_SCOPE_CATEGORY_WORDS = (
+    "debt",
+    "liquid",
+    "money market",
+    "overnight",
+    "gilt",
+    "income",
+    "fund of funds",
+    "gold",
+    "silver",
+)
+
+
+def not_analyzed_reason(holding: MatchedHolding) -> str:
+    """Plain-language reason a holding is left out of overlap and exposure."""
+    if holding.matched_by == MatchedBy.NONE:
+        return "Not found in the AMFI scheme list"
+    category = (holding.category or "").lower()
+    if any(word in category for word in _OUT_OF_SCOPE_CATEGORY_WORDS):
+        return "Not an equity fund (out of scope)"
+    return "Portfolio data for this fund house isn't loaded yet"

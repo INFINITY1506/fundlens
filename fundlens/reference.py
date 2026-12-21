@@ -1,5 +1,6 @@
 """Load processed reference tables and join TER onto the scheme master."""
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -53,3 +54,18 @@ def load_reference() -> ReferenceData:
         schemes=attach_ter(load_scheme_master(), load_ter()),
         holdings=load_holdings(),
     )
+
+
+def data_as_of(reference: ReferenceData) -> dict[str, date | None]:
+    """Dates to show in the UI: holdings month end, TER disclosure date, typical NAV date."""
+
+    def _latest(series: pd.Series) -> date | None:
+        series = series.dropna()
+        return None if series.empty else pd.Timestamp(series.max()).date()
+
+    nav_dates = reference.schemes["nav_date"].dropna()
+    return {
+        "holdings": _latest(reference.holdings["as_of"]),
+        "ter": _latest(reference.schemes["ter_date"]),
+        "nav": None if nav_dates.empty else pd.Timestamp(nav_dates.mode().iloc[0]).date(),
+    }

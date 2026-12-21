@@ -25,11 +25,11 @@ Formulas (stocks matched by ISIN, weights in %):
 
 ## Status
 
-- **Phase:** Day 3 of 7 complete. Next: Day 4 (analytics core).
-- **Summary:** Data layer and CAS → matched-holdings pipeline work and are tested (104 tests):
-  in-memory CAS parsing (casparser), ISIN + guarded name matching, sample portfolio. Holdings cover
-  123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30); 10 big AMCs wait on manual file drops.
-  casparser has not yet been run on a real CAS (no real PDF available to the agent).
+- **Phase:** Day 5 of 7 complete. Next: Day 6 (error-handling review, Dockerfile, deploy).
+- **Summary:** End-to-end app works locally: CAS upload (in memory) or sample → matching → analytics
+  → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (139 tests, incl.
+  headless AppTest). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
+  10 big AMCs wait on manual file drops. casparser not yet run on a real CAS (agent has none).
   Repo: https://github.com/INFINITY1506/fundlens (private for now); CI green.
 - **Last updated:** 2026-12-21
 
@@ -52,9 +52,10 @@ uv run pytest -q                         # tests
 uv run ruff check . && uv run ruff format --check .   # lint
 uv run python -m fundlens.ingest all     # refresh scheme master + TER + holdings (network)
 uv run python -m fundlens.ingest holdings --portfolio-month 2026-10 --offline  # re-parse raw files
+uv run streamlit run streamlit_app.py    # app at http://localhost:8501 ; add ?sample=1 to auto-load sample
 ```
 
-The Streamlit app does not exist yet (Day 5). Always run commands from the repo root.
+Always run commands from the repo root.
 
 ## Architecture
 
@@ -74,6 +75,15 @@ fundlens/                  pure core package, no UI code
   matching.py              ReferenceData; match_portfolio() -> list[MatchedHolding] (ISIN, then
                            guarded name fallback); adds plan, TER, has_holdings
   sample.py                sample_portfolio(): fictional 7-fund Portfolio with real ISINs, fake values
+  analytics.py             analyze() -> AnalysisResult: overlap matrix, look_through, sector_exposure,
+                           annual_cost, redundancy_flags, not_analyzed_reason (pure, hand-tested)
+  formatting.py            ₹ with Indian grouping (₹11,00,000), compact (₹11.0 L / ₹2.30 Cr), %
+streamlit_app.py           Streamlit entry point (repo root, Streamlit Cloud default): calls app.page.main
+app/                       UI only, no analysis logic
+  page.py                  layout, upload form, sample button (+ ?sample=1), session state, sections
+  charts.py                Plotly builders: overlap_heatmap, top_stocks_chart, sector_chart (pure)
+.streamlit/config.toml     20 MB upload cap, no telemetry, no browser tracebacks, light/dark accent
+docs/screenshots/          README images of the fictional sample (light mode)
   ingest/
     __main__.py            CLI: python -m fundlens.ingest {nav,ter,holdings,all} [--month MM-YYYY]
                            [--portfolio-month YYYY-MM] [--amc slug,...] [--offline]
@@ -110,7 +120,8 @@ TER row. All plans/options of one scheme share one portfolio, so holdings are ke
   summed per ISIN) — or `sample.sample_portfolio()` → `matching.match_portfolio(portfolio,
   load_reference())` → `list[MatchedHolding]` (plan, TER, `has_holdings`)
 
-**Planned flow:** matched holdings → analytics (overlap, look-through, cost, redundancy) → Streamlit.
+- `analytics.analyze(matched, reference.holdings, threshold)` → `AnalysisResult` → `app/page.py`
+  renders it (charts from `app/charts.py`). `load_reference()` is the only cached object.
 
 ## Data sources
 
@@ -182,6 +193,15 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-12-21 | In the name fallback, a CAS name without "Direct" is a Regular plan | Since 2013 schemes have only Direct and Regular plans and statements always label Direct |
 | 2026-12-21 | Sample = 7 funds, ₹11 lakh, mostly Regular, 3 heavily overlapping large-cap-ish funds + 1 HDFC fund without holdings | Shows every feature: overlap flags, regular-plan cost, "not analyzed" state |
 | 2026-12-21 | `pypdf` as a dev-only dependency | Tests build encrypted PDFs in memory; no PDF fixtures are committed |
+| 2026-12-21 | Look-through % is of **total** portfolio value; sectors add "Cash, debt & other" and "Not analyzed" slices (Σ = 100) | Never overstate exposure when some funds lack data; the unknown stays visible |
+| 2026-12-21 | Same scheme held in two plans = one fund for overlap/look-through, separate rows for cost | Portfolio is shared; TER differs per plan |
+| 2026-12-21 | Redundancy flag is strictly `>` threshold (default 50, slider 20–90) | Spec says "above" |
+| 2026-12-21 | Overlap matrix diagonal = fund's own equity % (formula with A=B); UI blanks it | Keeps the function formula-pure; a self-overlap cell is noise in the chart |
+| 2026-12-21 | Entry point `streamlit_app.py` at repo root, UI in `app/` | Streamlit Cloud default name; script dir on sys.path avoids the hidden-.pth problem |
+| 2026-12-21 | Charts: one sequential blue (0–100 fixed scale) heatmap; ranked horizontal bars for stocks and sectors; non-sector slices neutral gray; "Other sectors" lighter blue; top 12 sectors | dataviz skill: no pie for > 6 parts, color never the only cue, aggregates must not read as a sector |
+| 2026-12-21 | Theme via `[theme.light]` / `[theme.dark]` accents only | A plain `[theme]` section pins Streamlit to light and ignores the viewer's dark setting |
+| 2026-12-21 | After a successful upload, form/uploader/password keys are rotated (`upload_nonce`) | Makes Streamlit drop the uploaded file and password from widget state |
+| 2026-12-21 | `?sample=1` query param auto-loads the sample | Shareable demo link for README/LinkedIn; also lets headless screenshots work |
 | 2026-11-23 | Portfolio month default = previous month end | AMCs publish month-end portfolios ~10 days after month end |
 
 ## Done / In progress / Next up
@@ -197,31 +217,27 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - [x] Day 3: `cas.py` (in-memory casparser wrapper, anonymous Portfolio, safe errors), `matching.py`
       (ISIN + guarded name fallback, ReferenceData), `sample.py`, 30 new tests
 - [x] Data refresh 2026-12-21: NAV/TER Dec-2026, holdings 2026-11-30
+- [x] Day 4: `analytics.py` + hand-calculated tests; real-data sample check in test_sample.py
+- [x] Day 5: Streamlit UI (`streamlit_app.py`, `app/`), formatting helpers, AppTest + chart tests,
+      light/dark visual check, README screenshots
 
 ### In progress
 - (nothing)
 
 ### Next up
-1. [ ] Day 4: `fundlens/analytics.py` (pure functions over `list[MatchedHolding]` + holdings frame):
-       - `overlap_matrix(keys, holdings) -> DataFrame` (% , symmetric, diagonal = fund's equity %)
-       - `look_through(matched, holdings) -> DataFrame` per stock (weight % of *analyzed* value and
-         of total value), plus `sector_exposure(...)`; do not rescale fund weights to 100
-       - `annual_cost(matched) -> CostSummary` (Σ value×TER/100; regular extra = Σ value×(TER_reg −
-         TER_dir)/100 for Regular plans; list funds with unknown TER separately, never as 0)
-       - `redundancy_flags(matrix, threshold=50.0) -> list[(fund_a, fund_b, overlap)]`
-       - funds with `has_holdings=False` or `matched_by="none"` are reported as "not analyzed"
-       Tests: hand-calculated 2–3 fund cases (write the arithmetic in comments), identical funds →
-       100% minus nothing, disjoint → 0, symmetry, and a check that the two sample Nifty-50-like
-       funds produce ≥ 50% overlap flags on real data (test_sample.py).
-2. [ ] Day 5: Streamlit UI (`app/streamlit_app.py`): upload + password (never stored, never
-       cached: no `st.cache_*` on anything touching the PDF), sample button, heatmap, top-20 stocks,
-       sector chart, cost card, not-analyzed list, as-of dates, "Informational only, not investment
-       advice." Cache only `load_reference()` with `st.cache_resource`.
-3. [ ] Day 6: error handling (wrong password, unsupported CAS, unknown funds), deploy, screenshots.
-       Streamlit Community Cloud needs the repo to be **public** (or a paid plan); ask the user
-       to flip visibility before deploying. Ask the user to try their own CAS locally once
-       (the agent has never seen a real CAS; never commit it).
-4. [ ] Day 7: README, polish, 150-word LinkedIn draft.
+1. [ ] Day 6: error-handling review in the UI: wrong password, non-PDF, NSDL/CDSL CAS with no MFs,
+       CAS where *every* fund is unmatched / not analyzed (should still show cost + not-analyzed
+       list, no crash), single-fund portfolio (no heatmap). Add AppTest cases with monkeypatched
+       `parse_cas` (AppTest cannot drive `st.file_uploader` reliably in 1.68).
+2. [ ] Day 6: `Dockerfile` (python:3.12-slim + uv, `uv sync --frozen --no-dev`, non-root user,
+       `streamlit run streamlit_app.py --server.port=8501 --server.address=0.0.0.0`) and
+       `.dockerignore` (data/raw, .venv, tests caches, any *.pdf). Build and run it locally.
+3. [ ] Day 6: deploy to Streamlit Community Cloud. Needs the repo **public** (ask the user to flip
+       visibility) and the user's Streamlit login (agent can't do it). Check Cloud installs from
+       `uv.lock`/pyproject; if not, export `requirements.txt` via `uv export --no-dev --no-hashes`.
+       Record the live URL in README + here. Ask the user to try their own CAS locally once.
+4. [ ] Day 7: README (problem, demo link with ?sample=1, screenshots in docs/screenshots, how it
+       works, data sources, privacy, limitations), polish, 150-word LinkedIn draft in docs/.
 5. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
        `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
        `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
@@ -252,6 +268,14 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
   india mid cap"); applied to both sides, and collisions are treated as ambiguous (none among equity
   schemes as of 2026-12).
 - `test_sample.py` depends on committed data: if a refresh breaks it, update `SAMPLE_HOLDINGS`.
+- **The upload path is not covered by AppTest** (file_uploader can't be driven headlessly here);
+  `parse_cas` itself is unit-tested. Exercise the real upload by hand before deploying.
+- Chart bar color is the light-mode blue `#2a78d6` in both themes (Plotly can't read the Streamlit
+  theme); it still clears contrast on the dark surface. Heatmap cell text switches dark/white by
+  cell value, not by theme.
+- Headless screenshots: Chrome's `--screenshot` only captures Streamlit's loading skeleton; use
+  Playwright with `channel="chrome"`, wait for `.js-plotly-plot`, and a tall viewport (Streamlit
+  scrolls an inner container, so `full_page` alone stops at the viewport).
 - `.gitignore` ignores everything under `data/raw/` except `.gitkeep` and `holdings/README.md`.
 - In pandas, use `df["col"]`, never `df.col`, for columns named `isin`, `eq`, etc. (DataFrame methods).
 
@@ -259,6 +283,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-21 | Claude Code | Day 4 analytics (+hand tests); Day 5 Streamlit UI, charts, formatting, AppTest, light/dark check, screenshots | Day 6: errors, Dockerfile, deploy (needs public repo) |
 | 2026-12-21 | Claude Code | Day 3: cas.py (casparser, in memory), matching.py, sample.py, 30 tests; data refresh (holdings 2026-11-30) | Day 4 analytics |
 | 2026-11-23 | Claude Code | Created private GitHub repo, pushed, CI green; bumped CI actions to Node 24 versions; README CI badge | Day 3 |
 | 2026-11-23 | Claude Code | Day 2: generic SEBI parser, PPFAS/Nippon/DSP adapters, manual-drop registry, normalizer + report, holdings.parquet (123 schemes), 42 tests, coverage doc | GitHub push (awaiting OK); manual AMC files; Day 3 |
