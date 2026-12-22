@@ -1,6 +1,6 @@
 # LinkedIn post (draft, ~150 words)
 
-Replace `<demo link>` before posting.
+Ready to post.
 
 ---
 
@@ -21,7 +21,7 @@ and never stored.
 
 Python, pandas, Streamlit, 146 tests.
 
-Try it: <demo link>
+Try it: https://fundlens-783086777020.asia-south1.run.app/?sample=1
 Code: https://github.com/INFINITY1506/fundlens
 
 Informational only, not investment advice.

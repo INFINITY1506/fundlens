@@ -25,9 +25,8 @@ Formulas (stocks matched by ISIN, weights in %):
 
 ## Status
 
-- **Phase:** Day 7 done except the live demo link. Blocked on the user for the Streamlit Cloud
-  deploy (needs their Streamlit login); README and LinkedIn draft have `coming soon` / `<demo link>`
-  placeholders to fill in once deployed.
+- **Phase:** All 7 days done. **Live:** https://fundlens-783086777020.asia-south1.run.app/?sample=1 (Google Cloud Run, deployed commit
+  2e3acdb). Remaining: user trial with a real CAS, more AMC holdings files.
 - **Summary:** End-to-end app works locally: CAS upload (in memory) or sample → matching → analytics
   → Streamlit UI with heatmap, top-20 stocks, sectors, cost, not-analyzed list (146 tests, incl.
   headless AppTest driving the real upload form). Dockerfile builds and runs (CI smoke-tests it). Holdings cover 123 schemes (PPFAS, Nippon India, DSP; as of 2026-11-30);
@@ -90,7 +89,9 @@ app/                       UI only, no analysis logic
   charts.py                Plotly builders: overlap_heatmap, top_stocks_chart, sector_chart (pure)
 .streamlit/config.toml     20 MB upload cap, no telemetry, no browser tracebacks, light/dark accent
 docs/screenshots/          README images of the fictional sample (light): overview, exposure, cost
-docs/linkedin-post.md      150-word LinkedIn draft (placeholders for demo + repo links)
+docs/linkedin-post.md      150-word LinkedIn post, links filled in, ready to post
+scripts/deploy_cloud_run.sh  deploy HEAD to Cloud Run (git archive → Cloud Build → service `fundlens`)
+scripts/deploy_hf_space.sh   alternative: deploy HEAD to a Hugging Face Docker Space (unused so far)
 README.md                  recruiter-facing overview: problem, screenshots, run, how it works, privacy,
                            limitations, engineering. Its numbers were checked against code on 2026-12-21
   ingest/
@@ -215,6 +216,9 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 | 2026-12-21 | `?sample=1` query param auto-loads the sample | Shareable demo link for README/LinkedIn; also lets headless screenshots work |
 | 2026-12-21 | Docker image installs only third-party deps (`--no-install-project`) and copies `fundlens/` as files next to `streamlit_app.py` | `config.REPO_ROOT` is derived from the package path; a site-packages install would look for data/ in the wrong place |
 | 2026-12-21 | Docker uses uv 0.13.9 (dev machine's version), not 0.14.0 | 0.14.0 was 4 days old |
+| 2026-12-22 | Host on **Google Cloud Run** (`asia-south1`, project `project-9ef87aa0-80d4-4a73-830`, service `fundlens`), not Vercel / Streamlit Cloud / HF | User asked the agent to deploy itself; Vercel is serverless and can't hold Streamlit's websockets; Streamlit Cloud and HF needed the user's login; gcloud was already authenticated with billing |
+| 2026-12-22 | Cloud Run: min 0 / max 1 instance, 1 vCPU, 1 GiB, concurrency 40, timeout 3600 s, session affinity, public (`--allow-unauthenticated`) | Near-zero cost when idle; websockets need long request timeouts and sticky sessions |
+| 2026-12-22 | Deploys ship `git archive HEAD` of only the image's inputs | Uncommitted files, .venv, data/raw and PDFs can never be uploaded |
 | 2026-12-21 | Streamlit Cloud: rely on `uv.lock` (no requirements.txt) | Cloud picks uv.lock first among dependency files; Python defaults to 3.12 (docs checked 2026-12-21) |
 | 2026-11-23 | Portfolio month default = previous month end | AMCs publish month-end portfolios ~10 days after month end |
 
@@ -244,21 +248,18 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 - (nothing)
 
 ### Next up
-1. [ ] **Deploy to Streamlit Community Cloud (needs the user).** The user signs in at
-       share.streamlit.io with GitHub, clicks "Create app" → repo `INFINITY1506/fundlens` (public),
-       branch `main`, main file `streamlit_app.py`, Python 3.12 (default). Cloud installs from
-       `uv.lock`. Then open `<url>/?sample=1`, record the
-       URL in README + Status here, and take a fresh screenshot from the live app.
-2. [ ] Ask the user to try one real CAS locally (`uv run streamlit run streamlit_app.py`): the agent
-       has never seen one. If casparser fails, capture only the exception *type* (never content).
-3. [ ] After deploy: replace "Live demo: _coming soon_" in README.md with `<url>/?sample=1`; fill
-       `<demo link>` in docs/linkedin-post.md (repo link already filled in).
-       If the sample numbers change after a data refresh, update the README + LinkedIn figures
-       (4 pairs 53–62%, HDFC Bank in all 6 analyzed funds, ₹5,280/yr).
-4. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
+1. [ ] Ask the user to try one real CAS (live app or local): the agent has never seen one. If
+       casparser fails, capture only the exception *type* (never content).
+2. [ ] Any time: when the user drops HDFC/SBI/ICICI/Kotak/… files, run
        `python -m fundlens.ingest holdings --offline`, fix `unmatched` (aliases) or
-       `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md.
-5. [ ] Monthly: `uv run python -m fundlens.ingest all`, check status counts, commit data/processed.
+       `weight_out_of_range` (layout) rows in `holdings_report.csv`, update docs/holdings-coverage.md,
+       commit, then redeploy with `scripts/deploy_cloud_run.sh`.
+3. [ ] Monthly (~10th): `uv run python -m fundlens.ingest all`, check status counts and
+       `tests/test_sample.py`, commit data/processed, redeploy. If sample figures change, update
+       README + docs/linkedin-post.md (4 pairs 53–62%, HDFC Bank in all 6 analyzed funds, ₹5,280/yr).
+4. [ ] Optional: continuous deploy from GitHub Actions (needs a GCP service account + Workload
+       Identity Federation set up by the user); optional: clean old images in Artifact Registry repo
+       `cloud-run-source-deploy` (asia-south1) to keep storage cost near zero.
 
 ## Known issues & gotchas
 
@@ -296,6 +297,9 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
   scrolls an inner container, so `full_page` alone stops at the viewport).
 - History was rewritten on 2026-12-21 (author emails only; trees identical). A local branch
   `backup/pre-email-rewrite` holds the old history; old SHAs in any notes no longer exist on GitHub.
+- **Pushing to GitHub does not redeploy.** Run `scripts/deploy_cloud_run.sh` (≈3 min, Cloud Build).
+  Live URL https://fundlens-783086777020.asia-south1.run.app (legacy alias https://fundlens-cd536idu7a-el.a.run.app). After idle, the first
+  request cold-starts (~10 s). Verify with `curl $URL/_stcore/health` and open `?sample=1`.
 - When gating a commit on checks, chain them with `&&` and never pipe one through `tail`/`head`:
   the pipe hides the exit code (this let a ruff-format failure reach CI on 2026-12-21).
 - `.gitignore` ignores everything under `data/raw/` except `.gitkeep` and `holdings/README.md`.
@@ -305,6 +309,7 @@ DSP abbreviates "Quality" as "Qlty" (alias in `adapters/dsp.py`).
 
 | Date | Agent | Changed | Left |
 |---|---|---|---|
+| 2026-12-22 | Claude Code | Deployed to Cloud Run (scripts for Cloud Run + HF Spaces); verified live sample, live upload (wrong-password path) and that logs hold no upload data; README + LinkedIn links | Real-CAS trial (user), more AMC files |
 | 2026-12-21 | Claude Code | Audited repo, rewrote commit emails to GitHub noreply (force-push), made repo public, filled LinkedIn repo link | Deploy + demo link (user), real-CAS trial (user) |
 | 2026-12-21 | Claude Code | Day 7: README, LinkedIn draft, screenshots; verified README figures and diagram | Deploy + demo link (user), real-CAS trial (user) |
 | 2026-12-21 | Claude Code | Day 6: UI error tests via real form, Dockerfile (built + run locally, healthy, non-root, no dev deps), CI docker job; checked Streamlit Cloud docs | Deploy (needs user login), real-CAS trial, Day 7 |

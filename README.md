@@ -13,7 +13,7 @@ FundLens reads your CAMS/KFintech account statement and shows you, in a few seco
 - **Cost:** what your funds charge per year in ₹, and the extra you pay for Regular vs Direct plans
 - **Redundancy flags:** fund pairs that overlap more than 50%, so they behave much like one fund
 
-> Live demo: _coming soon_. Run it locally in two commands (below) and open `?sample=1`.
+> **Live demo:** [fundlens-783086777020.asia-south1.run.app/?sample=1](https://fundlens-783086777020.asia-south1.run.app/?sample=1) (sample portfolio pre-loaded; first load after idle can take ~10 s)
 
 ![Summary, redundancy flags and overlap heatmap for the sample portfolio](docs/screenshots/overview.png)
 
@@ -41,6 +41,7 @@ uv run streamlit run streamlit_app.py
 ```
 
 Or with Docker: `docker build -t fundlens . && docker run --rm -p 8501:8501 fundlens`.
+Deployed on Google Cloud Run with `scripts/deploy_cloud_run.sh`.
 
 To analyze your own portfolio, request a **Detailed CAS** from
 [CAMS](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement) or
@@ -102,6 +103,7 @@ Funds without portfolio data are shown as **not analyzed**. Their holdings are n
   checked against hand-calculated cases, and headless UI tests that drive the real upload form
   (wrong password, non-PDF, nothing analyzable). Ruff for lint and format.
 - **GitHub Actions** runs lint, tests and a Docker build with a health-check smoke test.
+- **Hosted on Google Cloud Run** (Mumbai region): the same Docker image, scales to zero when idle.
 - Design decisions and their reasons are logged in [AGENTS.md](AGENTS.md).
 
 ```text
